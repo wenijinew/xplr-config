@@ -12,6 +12,7 @@ local keys = require("ux.keys")
 local ops = require("ux.ops")
 local tabs = require("ux.tabs")
 local preview_command = require("ux.preview_command")
+local mode_help = require("ux.mode_help")
 
 -- The preview reads a file in growing chunks: the first PREVIEW_INITIAL_LINES,
 -- then twice as many each time scrolling reaches the end of what is loaded,
@@ -120,6 +121,12 @@ end
 ---Dynamic panel: preview of the focused node, scrollable with J / K.
 ---Content is loaded in growing chunks as scrolling reaches the loaded end.
 local function render_preview(ctx)
+  -- In sort, filter, delete and other modes, show that mode's keys instead.
+  if mode_help.is_active(ctx.app.mode) then
+    local key_style = { fg = theme.palette.accent, add_modifiers = { "Bold" } }
+    return mode_help.render(ctx.app.mode, theme.title_style, key_style, theme.dim_style)
+  end
+
   local node = ctx.app.focused_node
   if not node then
     return { CustomParagraph = { ui = { title = { format = " preview ", style = theme.title_style } }, body = "" } }
