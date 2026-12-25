@@ -365,7 +365,7 @@ local function setup(args)
   }
   local open_binding = {
     help = "enter directory / open file in vim",
-    messages = { { CallLua = "custom.ux.open_or_enter" } },
+    messages = { { CallLuaSilently = "custom.ux.open_or_enter" } },
   }
   on_key["l"] = open_binding
   on_key["right"] = open_binding
