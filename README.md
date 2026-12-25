@@ -90,6 +90,7 @@ highlighted. Tabs live only as long as the xplr session.
 | Key | Action |
 |-----|--------|
 | `J` / `K` | scroll the preview down / up by half a page |
+| `<` / `>` | jump to the first / last line of the preview |
 | `B` | view the file in a pager (`bat`); directories are listed in `less` |
 | `P` | switch the right column between preview and the help menu |
 
@@ -256,7 +257,7 @@ derives its layouts from the default layout that `ux` replaces.
 | 8 | `install.sh` for third-party plugins with the icons patch |
 | 9 | Tabs (`T`, `X`, `]`, `[`), then `Tab` / `Shift+Tab` |
 | 10 | `J` / `K` preview scrolling |
-| 11 | Preview loads in growing chunks, so `J` reaches the end of long files (was capped at 200 lines) |
+| 11 | `<` / `>` jump to the top / end of the preview; preview loads in growing chunks, so `J` reaches the end of long files (was capped at 200 lines) |
 
 Every key was tested by running xplr in a pseudo-terminal, sending the keys and
 checking the resulting directory, file order or drawn screen.

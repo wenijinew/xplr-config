@@ -168,6 +168,21 @@ local function render_preview(ctx)
   }
 end
 
+---Jump to the first line of the preview.
+---@return table
+local function preview_top()
+  preview_scroll.offset = 0
+  return {}
+end
+
+---Jump to the last page of the preview. The huge offset makes render_preview
+---load up to PREVIEW_MAX_LINES and then clamp to the last page.
+---@return table
+local function preview_bottom()
+  preview_scroll.offset = math.huge
+  return {}
+end
+
 ---Scroll the preview by half its height (direction +1 down, -1 up).
 ---@param direction integer
 ---@return table
@@ -212,7 +227,7 @@ local function render_status(ctx)
   end
   table.insert(
     parts,
-    xplr.util.paint("? help  F find  B view  J/K scroll  l open  T/X/Tab tabs  H/L hist  b/' marks  t/z/n sort", theme.dim_style)
+    xplr.util.paint("? help  F find  B view  J/K </> preview  l open  T/X/Tab tabs  H/L hist  b/' marks  t/z/n sort", theme.dim_style)
   )
 
   return {
@@ -322,6 +337,8 @@ local function setup()
     preview_up = function()
       return scroll_preview(-1)
     end,
+    preview_top = preview_top,
+    preview_bottom = preview_bottom,
   }
 
   theme.setup()
@@ -350,6 +367,8 @@ local function setup()
   on_key["right"] = open_binding
   on_key["J"] = { help = "scroll preview down", messages = { { CallLuaSilently = "custom.ux.preview_down" } } }
   on_key["K"] = { help = "scroll preview up", messages = { { CallLuaSilently = "custom.ux.preview_up" } } }
+  on_key["<"] = { help = "preview: first line", messages = { { CallLuaSilently = "custom.ux.preview_top" } } }
+  on_key[">"] = { help = "preview: last line", messages = { { CallLuaSilently = "custom.ux.preview_bottom" } } }
   on_key["P"] = {
     help = "toggle preview / help panel",
     messages = { { CallLuaSilently = "custom.ux.toggle_help_layout" } },
