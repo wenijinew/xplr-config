@@ -46,7 +46,20 @@ general.focus_selection_ui.style = { fg = "Green", bg = "DarkGray", add_modifier
 -- Plugin: ux (preview panel, status bar, fzf jump on "F")
 -- Must load before dual-pane: its layouts are derived from the default layout.
 -- ============================================================
-require("ux").setup()
+require("ux").setup({
+  -- Preview commands (see plugins/ux/preview_command.lua). Placeholders:
+  -- {path} absolute path, {name} file name, {limit} lines needed.
+  -- Output is cut to {limit} lines. Uncomment and edit to override.
+  preview = {
+    -- directory = "ls -A1p --group-directories-first --color=always -- {path}",
+    -- text = "head -n {limit} -- {path} | bat --color=always --style=plain --paging=never --file-name {name} -",
+    -- other = "file -b -- {path}",   -- nil: built-in type/size/permissions summary
+    -- by_extension = {
+    --   json = "jq -C . -- {path}",
+    --   pdf = "pdftotext -l 5 -- {path} -",
+    -- },
+  },
+})
 
 -- ============================================================
 -- Plugin: dual-pane layout (dual-pane.xplr)

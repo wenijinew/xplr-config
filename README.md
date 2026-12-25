@@ -190,6 +190,35 @@ codepoints that exist in v3, checked against the font's character map. The
 default focus marker `▸` (`U+25B8`) also drew as `?` in some fonts; it is
 replaced by a Nerd Font arrow.
 
+### Preview commands
+
+The command for each kind of item is configurable in `init.lua`:
+
+```lua
+require("ux").setup({
+  preview = {
+    directory = "ls -A1p --group-directories-first --color=always -- {path}",
+    text = "head -n {limit} -- {path} | bat --color=always --style=plain --paging=never --file-name {name} -",
+    other = "file -b -- {path}",
+    by_extension = {
+      json = "jq -C . -- {path}",
+    },
+  },
+})
+```
+
+| Key | Used for | Default |
+|-----|----------|---------|
+| `by_extension` | files with that extension (checked first, case-insensitive) | none |
+| `text` | text files | `head` piped into `bat` |
+| `directory` | directories | `ls` with colours |
+| `other` | everything else | built-in summary (type, size, permissions) |
+
+Placeholders, all shell-escaped: `{path}` absolute path, `{name}` file name,
+`{limit}` number of lines needed. The output is always cut to `{limit}` lines,
+so a command may print the whole file. Set a key to `false` to use the built-in
+summary instead.
+
 ## Layout of this repo
 
 ```
@@ -204,6 +233,7 @@ plugins/ux/
   keys.lua                H / L history, b / ' bookmarks, t / z / n sorting
   tabs.lua                T / X / Tab / Shift+Tab tabs
   ops.lua                 trash on d d
+  preview_command.lua     configurable preview commands
 ```
 
 `ux` must be loaded **before** `dual-pane` in `init.lua`, because `dual-pane`
@@ -258,6 +288,7 @@ derives its layouts from the default layout that `ux` replaces.
 | 9 | Tabs (`T`, `X`, `]`, `[`), then `Tab` / `Shift+Tab` |
 | 10 | `J` / `K` preview scrolling |
 | 11 | `<` / `>` jump to the top / end of the preview; preview loads in growing chunks, so `J` reaches the end of long files (was capped at 200 lines) |
+| 12 | Configurable preview commands (`preview` in `init.lua`) |
 
 Every key was tested by running xplr in a pseudo-terminal, sending the keys and
 checking the resulting directory, file order or drawn screen.
