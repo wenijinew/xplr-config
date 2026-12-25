@@ -4,6 +4,8 @@
 local xplr = xplr
 ---@diagnostic enable
 
+local names = require("ux.names")
+
 local M = {}
 
 M.palette = {
@@ -46,7 +48,8 @@ end
 ---@param node table
 ---@return string
 local function render_name(node)
-  node.tree = paint(node.tree or "", M.dim_style)
+  names.decorate(node)
+  node.tree = paint(node.tree or "", M.dim_style) .. (node.git_mark or "")
   return xplr.fn.builtin.fmt_general_table_row_cols_1(node)
 end
 

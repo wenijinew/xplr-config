@@ -9,6 +9,7 @@ local xplr = xplr
 
 local theme = require("ux.theme")
 local keys = require("ux.keys")
+local ops = require("ux.ops")
 
 local PREVIEW_MAX_LINES = 200
 local GIT_BRANCH_CACHE_SECONDS = 5
@@ -246,6 +247,7 @@ local function setup()
 
   theme.setup()
   keys.setup()
+  ops.setup()
 
   -- Keep the original layout (with help menu) for the "P" toggle.
   xplr.config.layouts.custom.ux_help = xplr.config.layouts.builtin.default
