@@ -11,6 +11,7 @@ local theme = require("ux.theme")
 local keys = require("ux.keys")
 local ops = require("ux.ops")
 local tabs = require("ux.tabs")
+local preview_command = require("ux.preview_command")
 
 -- The preview reads a file in growing chunks: the first PREVIEW_INITIAL_LINES,
 -- then twice as many each time scrolling reaches the end of what is loaded,
@@ -73,21 +74,18 @@ local function describe_node(node)
   return table.concat(lines, "\n")
 end
 
----Build the preview text for a node.
+---Build the preview text for a node with the configured command (see
+---plugins/ux/preview_command.lua), or the built-in summary when there is none.
 ---@param node table
 ---@param max_lines integer
 ---@return string
 local function build_preview(node, max_lines)
-  local path = xplr.util.shell_escape(node.absolute_path)
-  if node.is_dir then
-    return capture("ls -A1p --group-directories-first --color=always -- " .. path .. " | head -n " .. max_lines)
+  local is_text = node.is_file and is_text_node(node)
+  local template = preview_command.template_for(node, is_text)
+  if not template then
+    return describe_node(node)
   end
-  if node.is_file and is_text_node(node) then
-    local name = xplr.util.shell_escape(node.relative_path)
-    local viewer = "bat --color=always --style=plain --paging=never --file-name " .. name .. " -"
-    return capture("head -n " .. max_lines .. " -- " .. path .. " | " .. viewer)
-  end
-  return describe_node(node)
+  return capture(preview_command.expand(template, node, max_lines))
 end
 
 ---Split text into lines (keeps empty lines).
@@ -325,7 +323,13 @@ local function open_or_enter(app)
   return { { BashExec0 = 'vim -- "$XPLR_FOCUS_PATH"' }, "ExplorePwdAsync" }
 end
 
-local function setup()
+---@param args table|nil  optional settings:
+---  preview = { directory = <cmd>, text = <cmd>, other = <cmd|false>,
+---              by_extension = { <ext> = <cmd>, ... } }
+local function setup(args)
+  args = args or {}
+  preview_command.configure(args.preview)
+
   xplr.fn.custom.ux = {
     render_preview = render_preview,
     render_status = render_status,
