@@ -12,7 +12,11 @@ local keys = require("ux.keys")
 local ops = require("ux.ops")
 local tabs = require("ux.tabs")
 
-local PREVIEW_MAX_LINES = 200
+-- The preview reads a file in growing chunks: the first PREVIEW_INITIAL_LINES,
+-- then twice as many each time scrolling reaches the end of what is loaded,
+-- up to PREVIEW_MAX_LINES (keeps huge files from being read in full).
+local PREVIEW_INITIAL_LINES = 500
+local PREVIEW_MAX_LINES = 200000
 local GIT_BRANCH_CACHE_SECONDS = 5
 local STATUS_PANEL_HEIGHT = 3
 local LIST_WIDTH_PERCENT = 60
@@ -32,7 +36,7 @@ local TEXT_MIME_EXTRAS = {
   ["application/sql"] = true,
 }
 
-local preview_cache = { key = nil, lines = {} }
+local preview_cache = { key = nil, lines = {}, limit = 0, complete = true }
 local branch_cache = { pwd = nil, branch = "", checked_at = 0 }
 
 ---Run a shell command and return its stdout (empty string on failure).
@@ -103,28 +107,48 @@ end
 -- Preview scroll state: first visible line, last panel height, focused path.
 local preview_scroll = { offset = 0, height = 1, path = nil }
 
+---Load the preview text for a node, at most `limit` lines.
+---@param node table
+---@param limit integer
+local function load_preview(node, limit)
+  local ok, body = pcall(build_preview, node, limit)
+  local lines = split_lines(ok and body or ("preview failed: " .. tostring(body)))
+  preview_cache.lines = lines
+  preview_cache.limit = limit
+  -- Fewer lines than asked for means the whole content is loaded.
+  preview_cache.complete = (not ok) or #lines < limit or limit >= PREVIEW_MAX_LINES
+end
+
 ---Dynamic panel: preview of the focused node, scrollable with J / K.
----The first PREVIEW_MAX_LINES lines are read once per file and cached.
+---Content is loaded in growing chunks as scrolling reaches the loaded end.
 local function render_preview(ctx)
   local node = ctx.app.focused_node
   if not node then
     return { CustomParagraph = { ui = { title = { format = " preview ", style = theme.title_style } }, body = "" } }
   end
 
-  -- Reload the content when the file or its modification time changes.
+  -- Reload from the first chunk when the file or its modification time changes.
   local key = node.absolute_path .. "#" .. tostring(node.last_modified)
   if preview_cache.key ~= key then
-    local ok, body = pcall(build_preview, node, PREVIEW_MAX_LINES)
     preview_cache.key = key
-    preview_cache.lines = split_lines(ok and body or ("preview failed: " .. tostring(body)))
+    load_preview(node, PREVIEW_INITIAL_LINES)
   end
 
-  -- A new focus starts at the top; keep the offset inside the content.
-  local height = math.max(ctx.layout_size.height - 2, 1)
+  -- A new focus starts at the top.
   if preview_scroll.path ~= node.absolute_path then
     preview_scroll.path = node.absolute_path
     preview_scroll.offset = 0
   end
+
+  -- Load more when the requested window runs past the loaded lines.
+  local height = math.max(ctx.layout_size.height - 2, 1)
+  local needed = preview_scroll.offset + height
+  if not preview_cache.complete and needed > #preview_cache.lines then
+    local limit = math.min(math.max(preview_cache.limit * 2, needed + height), PREVIEW_MAX_LINES)
+    load_preview(node, limit)
+  end
+
+  -- Keep the offset inside the content.
   local last_offset = math.max(#preview_cache.lines - height, 0)
   preview_scroll.offset = math.min(math.max(preview_scroll.offset, 0), last_offset)
   preview_scroll.height = height
@@ -132,7 +156,8 @@ local function render_preview(ctx)
   local visible = table.move(preview_cache.lines, preview_scroll.offset + 1, preview_scroll.offset + height, 1, {})
   local title = " " .. node.relative_path .. " "
   if last_offset > 0 then
-    title = title .. "[" .. (preview_scroll.offset + 1) .. "/" .. #preview_cache.lines .. "] "
+    local total = preview_cache.complete and tostring(#preview_cache.lines) or (#preview_cache.lines .. "+")
+    title = title .. "[" .. (preview_scroll.offset + 1) .. "/" .. total .. "] "
   end
 
   return {
@@ -141,6 +166,21 @@ local function render_preview(ctx)
       body = table.concat(visible, "\n"),
     },
   }
+end
+
+---Jump to the first line of the preview.
+---@return table
+local function preview_top()
+  preview_scroll.offset = 0
+  return {}
+end
+
+---Jump to the last page of the preview. The huge offset makes render_preview
+---load up to PREVIEW_MAX_LINES and then clamp to the last page.
+---@return table
+local function preview_bottom()
+  preview_scroll.offset = math.huge
+  return {}
 end
 
 ---Scroll the preview by half its height (direction +1 down, -1 up).
@@ -187,7 +227,7 @@ local function render_status(ctx)
   end
   table.insert(
     parts,
-    xplr.util.paint("? help  F find  B view  J/K scroll  l open  T/X/Tab tabs  H/L hist  b/' marks  t/z/n sort", theme.dim_style)
+    xplr.util.paint("? help  F find  B view  J/K </> preview  l open  T/X/Tab tabs  H/L hist  b/' marks  t/z/n sort", theme.dim_style)
   )
 
   return {
@@ -297,6 +337,8 @@ local function setup()
     preview_up = function()
       return scroll_preview(-1)
     end,
+    preview_top = preview_top,
+    preview_bottom = preview_bottom,
   }
 
   theme.setup()
@@ -325,6 +367,8 @@ local function setup()
   on_key["right"] = open_binding
   on_key["J"] = { help = "scroll preview down", messages = { { CallLuaSilently = "custom.ux.preview_down" } } }
   on_key["K"] = { help = "scroll preview up", messages = { { CallLuaSilently = "custom.ux.preview_up" } } }
+  on_key["<"] = { help = "preview: first line", messages = { { CallLuaSilently = "custom.ux.preview_top" } } }
+  on_key[">"] = { help = "preview: last line", messages = { { CallLuaSilently = "custom.ux.preview_bottom" } } }
   on_key["P"] = {
     help = "toggle preview / help panel",
     messages = { { CallLuaSilently = "custom.ux.toggle_help_layout" } },
