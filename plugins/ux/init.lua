@@ -144,7 +144,7 @@ local function render_status(ctx)
   end
   table.insert(
     parts,
-    xplr.util.paint("? help  F find  B view  l open  T/X/[/] tabs  H/L hist  b/' marks  t/z/n sort", theme.dim_style)
+    xplr.util.paint("? help  F find  B view  l open  T/X/Tab tabs  H/L hist  b/' marks  t/z/n sort", theme.dim_style)
   )
 
   return {

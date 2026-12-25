@@ -1,5 +1,6 @@
 ---Tabs for xplr (not built in): each tab remembers its folder, focused item,
----sorters and filters. Keys: T new tab, X close tab, ] next tab, [ previous tab.
+---sorters and filters. Keys: T new tab, X close tab, ] or Tab next tab,
+---[ or Shift+Tab previous tab.
 ---The status bar shows the tab list through M.status_text.
 ---@diagnostic disable
 local xplr = xplr
@@ -114,6 +115,11 @@ function M.setup()
   on_key["X"] = { help = "close tab", messages = { { CallLua = "custom.ux_tab_close" } } }
   on_key["]"] = { help = "next tab", messages = { { CallLua = "custom.ux_tab_next" } } }
   on_key["["] = { help = "previous tab", messages = { { CallLua = "custom.ux_tab_previous" } } }
+
+  -- Tab / Shift+Tab switch tabs too. This replaces the built-in "tab" binding
+  -- (next visited path, same as ctrl-i); history stays on H / L.
+  on_key["tab"] = on_key["]"]
+  on_key["back-tab"] = on_key["["]
 end
 
 return M
