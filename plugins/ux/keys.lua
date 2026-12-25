@@ -82,6 +82,16 @@ end
 ---Result: folders first, the chosen sorter, then name as a tie-breaker.
 local function make_sort_keys_primary()
   local on_key = xplr.config.modes.builtin.sort.key_bindings.on_key
+
+  -- m / M: by modified time (replaces xplr's "by mime essence"; l / L still work).
+  on_key["m"] = {
+    help = "by modified",
+    messages = { { AddNodeSorter = { sorter = "ByLastModified", reverse = false } }, "ExplorePwdAsync" },
+  }
+  on_key["M"] = {
+    help = "by modified reverse",
+    messages = { { AddNodeSorter = { sorter = "ByLastModified", reverse = true } }, "ExplorePwdAsync" },
+  }
   for _, action in pairs(on_key) do
     local sorter = type(action) == "table" and added_sorter(action)
     if sorter then

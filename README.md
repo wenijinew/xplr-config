@@ -97,8 +97,8 @@ highlighted. Tabs live only as long as the xplr session.
 ### Sorting
 
 Folders always stay first. In sort mode (`s`), each sorter key sets the order:
-`s` `s` sorts by size, `s` `S` by size descending, `s` `l` by last modified, and
-so on, with name as the tie-breaker. (Plain xplr appends the sorter at the end,
+`s` `s` sorts by size, `s` `S` by size descending, `s` `m` by modified time
+(oldest first; `M` newest first; replaces xplr's "by mime type"), and so on, with name as the tie-breaker. (Plain xplr appends the sorter at the end,
 where it only breaks ties and seems to do nothing.) `!` reverses everything,
 `ctrl-r` resets. One-key shortcuts in the normal mode:
 
