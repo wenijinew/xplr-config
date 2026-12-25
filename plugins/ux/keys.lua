@@ -65,7 +65,43 @@ local function jump_bookmark_script(file)
   }, "\n")
 end
 
+---Find the AddNodeSorter message of a sort-mode key binding.
+---@param action table
+---@return table|nil
+local function added_sorter(action)
+  for _, message in ipairs(action.messages or {}) do
+    if type(message) == "table" and message.AddNodeSorter then
+      return message.AddNodeSorter
+    end
+  end
+  return nil
+end
+
+---Make every sorter key in sort mode set the primary order instead of adding a
+---sorter at the end (which only breaks ties and looks like it does nothing).
+---Result: folders first, the chosen sorter, then name as a tie-breaker.
+local function make_sort_keys_primary()
+  local on_key = xplr.config.modes.builtin.sort.key_bindings.on_key
+  for _, action in pairs(on_key) do
+    local sorter = type(action) == "table" and added_sorter(action)
+    if sorter then
+      local messages = {
+        "ClearNodeSorters",
+        { AddNodeSorter = { sorter = "ByCanonicalIsDir", reverse = true } },
+        { AddNodeSorter = { sorter = sorter.sorter, reverse = sorter.reverse } },
+      }
+      if sorter.sorter ~= "ByIRelativePath" then
+        table.insert(messages, { AddNodeSorter = { sorter = "ByIRelativePath", reverse = false } })
+      end
+      table.insert(messages, "ExplorePwdAsync")
+      action.messages = messages
+    end
+  end
+end
+
 function M.setup()
+  make_sort_keys_primary()
+
   local on_key = xplr.config.modes.builtin.default.key_bindings.on_key
   local file = quote(bookmark_file())
 
