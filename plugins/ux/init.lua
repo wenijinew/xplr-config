@@ -32,7 +32,7 @@ local TEXT_MIME_EXTRAS = {
   ["application/sql"] = true,
 }
 
-local preview_cache = { key = nil, body = nil }
+local preview_cache = { key = nil, lines = {} }
 local branch_cache = { pwd = nil, branch = "", checked_at = 0 }
 
 ---Run a shell command and return its stdout (empty string on failure).
@@ -86,27 +86,70 @@ local function build_preview(node, max_lines)
   return describe_node(node)
 end
 
----Dynamic panel: preview of the focused node (cached per path and height).
+---Split text into lines (keeps empty lines).
+---@param text string
+---@return table
+local function split_lines(text)
+  local lines = {}
+  for line in (text .. "\n"):gmatch("(.-)\n") do
+    table.insert(lines, line)
+  end
+  if lines[#lines] == "" then
+    table.remove(lines)
+  end
+  return lines
+end
+
+-- Preview scroll state: first visible line, last panel height, focused path.
+local preview_scroll = { offset = 0, height = 1, path = nil }
+
+---Dynamic panel: preview of the focused node, scrollable with J / K.
+---The first PREVIEW_MAX_LINES lines are read once per file and cached.
 local function render_preview(ctx)
   local node = ctx.app.focused_node
   if not node then
     return { CustomParagraph = { ui = { title = { format = " preview ", style = theme.title_style } }, body = "" } }
   end
 
-  local max_lines = math.min(math.max(ctx.layout_size.height - 2, 1), PREVIEW_MAX_LINES)
-  local key = node.absolute_path .. "#" .. max_lines .. "#" .. tostring(node.last_modified)
+  -- Reload the content when the file or its modification time changes.
+  local key = node.absolute_path .. "#" .. tostring(node.last_modified)
   if preview_cache.key ~= key then
-    local ok, body = pcall(build_preview, node, max_lines)
+    local ok, body = pcall(build_preview, node, PREVIEW_MAX_LINES)
     preview_cache.key = key
-    preview_cache.body = ok and body or ("preview failed: " .. tostring(body))
+    preview_cache.lines = split_lines(ok and body or ("preview failed: " .. tostring(body)))
+  end
+
+  -- A new focus starts at the top; keep the offset inside the content.
+  local height = math.max(ctx.layout_size.height - 2, 1)
+  if preview_scroll.path ~= node.absolute_path then
+    preview_scroll.path = node.absolute_path
+    preview_scroll.offset = 0
+  end
+  local last_offset = math.max(#preview_cache.lines - height, 0)
+  preview_scroll.offset = math.min(math.max(preview_scroll.offset, 0), last_offset)
+  preview_scroll.height = height
+
+  local visible = table.move(preview_cache.lines, preview_scroll.offset + 1, preview_scroll.offset + height, 1, {})
+  local title = " " .. node.relative_path .. " "
+  if last_offset > 0 then
+    title = title .. "[" .. (preview_scroll.offset + 1) .. "/" .. #preview_cache.lines .. "] "
   end
 
   return {
     CustomParagraph = {
-      ui = { title = { format = " " .. node.relative_path .. " ", style = theme.title_style } },
-      body = preview_cache.body,
+      ui = { title = { format = title, style = theme.title_style } },
+      body = table.concat(visible, "\n"),
     },
   }
+end
+
+---Scroll the preview by half its height (direction +1 down, -1 up).
+---@param direction integer
+---@return table
+local function scroll_preview(direction)
+  local step = math.max(math.floor(preview_scroll.height / 2), 1)
+  preview_scroll.offset = math.max(preview_scroll.offset + direction * step, 0)
+  return {}
 end
 
 ---Current git branch of a directory, cached for a few seconds.
@@ -144,7 +187,7 @@ local function render_status(ctx)
   end
   table.insert(
     parts,
-    xplr.util.paint("? help  F find  B view  l open  T/X/Tab tabs  H/L hist  b/' marks  t/z/n sort", theme.dim_style)
+    xplr.util.paint("? help  F find  B view  J/K scroll  l open  T/X/Tab tabs  H/L hist  b/' marks  t/z/n sort", theme.dim_style)
   )
 
   return {
@@ -248,6 +291,12 @@ local function setup()
     render_status = render_status,
     toggle_help_layout = toggle_help_layout,
     open_or_enter = open_or_enter,
+    preview_down = function()
+      return scroll_preview(1)
+    end,
+    preview_up = function()
+      return scroll_preview(-1)
+    end,
   }
 
   theme.setup()
@@ -274,6 +323,8 @@ local function setup()
   }
   on_key["l"] = open_binding
   on_key["right"] = open_binding
+  on_key["J"] = { help = "scroll preview down", messages = { { CallLuaSilently = "custom.ux.preview_down" } } }
+  on_key["K"] = { help = "scroll preview up", messages = { { CallLuaSilently = "custom.ux.preview_up" } } }
   on_key["P"] = {
     help = "toggle preview / help panel",
     messages = { { CallLuaSilently = "custom.ux.toggle_help_layout" } },
