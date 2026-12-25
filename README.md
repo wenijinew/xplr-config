@@ -116,13 +116,16 @@ Folders always stay first.
 
 The right column shows the focused item instead of the help menu:
 
-- **text files**: first 200 lines, syntax-highlighted by `bat`;
+- **text files**: syntax-highlighted by `bat`, scrollable to the end with `J` / `K`;
 - **directories**: a coloured listing;
 - **other files**: type, size, permissions and symlink target.
 
 The title shows the position (`README.md [16/150]`) when the file is longer than
 the panel. Content is cached per file and modification time, so moving the focus
-is fast. Press `B` for files longer than 200 lines.
+is fast. Large files are read in chunks: the first 500 lines, then twice as many
+each time scrolling reaches the loaded end (up to 200,000 lines). While more is
+available the title shows a `+`, for example `[481/1000+]`. `B` opens the whole
+file in a pager.
 
 ### Status bar
 
@@ -211,7 +214,7 @@ derives its layouts from the default layout that `ux` replaces.
 |------|-------|
 | colours (accent, titles, borders, dim) | `M.palette` in `plugins/ux/theme.lua` |
 | list / preview width split | `LIST_WIDTH_PERCENT` in `plugins/ux/init.lua` |
-| preview length | `PREVIEW_MAX_LINES` in `plugins/ux/init.lua` |
+| preview chunk size / maximum length | `PREVIEW_INITIAL_LINES`, `PREVIEW_MAX_LINES` in `plugins/ux/init.lua` |
 | file-type colours | `EXTENSION_COLOURS` in `plugins/ux/names.lua` |
 | git refresh / timeout | `GIT_CACHE_SECONDS`, `GIT_TIMEOUT_SECONDS` in `plugins/ux/names.lua` |
 | maximum tabs | `MAX_TABS` in `plugins/ux/tabs.lua` |
@@ -236,7 +239,7 @@ derives its layouts from the default layout that `ux` replaces.
 | icons show as `?` boxes | the terminal font is not a Nerd Font v3, or `install.sh` ran without the patch |
 | no git marks in a big repo | `git status` took longer than 2 seconds; raise `GIT_TIMEOUT_SECONDS` |
 | `Alt` + key does nothing | xplr 1.2.2 supports `Alt` only with letters and digits; terminal multiplexers may also take `Alt` chords |
-| preview stops at line 200 | by design (`PREVIEW_MAX_LINES`); use `B` |
+| preview stops at line 200,000 | by design (`PREVIEW_MAX_LINES`); use `B` |
 | tabs gone after restart | tabs are not saved between sessions |
 
 ## History
@@ -253,6 +256,7 @@ derives its layouts from the default layout that `ux` replaces.
 | 8 | `install.sh` for third-party plugins with the icons patch |
 | 9 | Tabs (`T`, `X`, `]`, `[`), then `Tab` / `Shift+Tab` |
 | 10 | `J` / `K` preview scrolling |
+| 11 | Preview loads in growing chunks, so `J` reaches the end of long files (was capped at 200 lines) |
 
 Every key was tested by running xplr in a pseudo-terminal, sending the keys and
 checking the resulting directory, file order or drawn screen.
