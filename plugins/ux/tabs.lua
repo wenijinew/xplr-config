@@ -111,10 +111,10 @@ function M.setup()
   end
 
   local on_key = xplr.config.modes.builtin.default.key_bindings.on_key
-  on_key["T"] = { help = "new tab", messages = { { CallLua = "custom.ux_tab_new" } } }
-  on_key["X"] = { help = "close tab", messages = { { CallLua = "custom.ux_tab_close" } } }
-  on_key["]"] = { help = "next tab", messages = { { CallLua = "custom.ux_tab_next" } } }
-  on_key["["] = { help = "previous tab", messages = { { CallLua = "custom.ux_tab_previous" } } }
+  on_key["T"] = { help = "new tab", messages = { { CallLuaSilently = "custom.ux_tab_new" } } }
+  on_key["X"] = { help = "close tab", messages = { { CallLuaSilently = "custom.ux_tab_close" } } }
+  on_key["]"] = { help = "next tab", messages = { { CallLuaSilently = "custom.ux_tab_next" } } }
+  on_key["["] = { help = "previous tab", messages = { { CallLuaSilently = "custom.ux_tab_previous" } } }
 
   -- Tab / Shift+Tab switch tabs too. This replaces the built-in "tab" binding
   -- (next visited path, same as ctrl-i); history stays on H / L.
