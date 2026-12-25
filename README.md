@@ -128,6 +128,13 @@ each time scrolling reaches the loaded end (up to 200,000 lines). While more is
 available the title shows a `+`, for example `[481/1000+]`. `B` opens the whole
 file in a pager.
 
+### Key tips in modes
+
+After a mode key such as `s` (sort), `f` (filter) or `g` (go to), the preview
+panel lists that mode's keys with their help text, single keys first. It
+switches back to the preview when the mode ends (`enter` or `esc`). Modes that
+have their own full-screen help (for example delete) keep it.
+
 ### Status bar
 
 Below the input panel: tab list, git branch (green), selection count (yellow
@@ -234,6 +241,7 @@ plugins/ux/
   tabs.lua                T / X / Tab / Shift+Tab tabs
   ops.lua                 trash on d d
   preview_command.lua     configurable preview commands
+  mode_help.lua           key tips for sort, filter and other modes
 ```
 
 `ux` must be loaded **before** `dual-pane` in `init.lua`, because `dual-pane`
@@ -289,6 +297,7 @@ derives its layouts from the default layout that `ux` replaces.
 | 10 | `J` / `K` preview scrolling |
 | 11 | `<` / `>` jump to the top / end of the preview; preview loads in growing chunks, so `J` reaches the end of long files (was capped at 200 lines) |
 | 12 | Configurable preview commands (`preview` in `init.lua`) |
+| 13 | No screen flash on `l` and tab keys; key tips in sort, filter and other modes |
 
 Every key was tested by running xplr in a pseudo-terminal, sending the keys and
 checking the resulting directory, file order or drawn screen.
