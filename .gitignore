@@ -1,0 +1,5 @@
+bookmarks
+# third-party plugins are their own git clones
+plugins/icons/
+plugins/dual-pane/
+plugins/xclip/

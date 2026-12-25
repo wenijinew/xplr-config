@@ -1,0 +1,277 @@
+---Personal UX plugin: file preview panel, status bar and fzf jump.
+---
+---Replaces the help menu in the default layout with a preview of the focused
+---item and adds a status bar under the input panel. The help menu is still
+---available with "?". Press "F" to jump to a file with fzf.
+---@diagnostic disable
+local xplr = xplr
+---@diagnostic enable
+
+local theme = require("ux.theme")
+local keys = require("ux.keys")
+local ops = require("ux.ops")
+
+local PREVIEW_MAX_LINES = 200
+local GIT_BRANCH_CACHE_SECONDS = 5
+local STATUS_PANEL_HEIGHT = 3
+local LIST_WIDTH_PERCENT = 60
+local SIDE_WIDTH_PERCENT = 100 - LIST_WIDTH_PERCENT
+local SELECTION_HEIGHT_PERCENT = 20
+local TEXT_MIME_EXTRAS = {
+  ["application/json"] = true,
+  ["application/xml"] = true,
+  ["application/yaml"] = true,
+  ["application/x-yaml"] = true,
+  ["application/toml"] = true,
+  ["application/javascript"] = true,
+  ["application/x-sh"] = true,
+  ["application/x-shellscript"] = true,
+  ["application/x-python"] = true,
+  ["application/x-ruby"] = true,
+  ["application/sql"] = true,
+}
+
+local preview_cache = { key = nil, body = nil }
+local branch_cache = { pwd = nil, branch = "", checked_at = 0 }
+
+---Run a shell command and return its stdout (empty string on failure).
+---@param command string
+---@return string
+local function capture(command)
+  local handle = io.popen(command .. " 2>/dev/null")
+  if not handle then
+    return ""
+  end
+  local output = handle:read("*a") or ""
+  handle:close()
+  return output
+end
+
+---@param node table
+---@return boolean
+local function is_text_node(node)
+  local mime = node.mime_essence or ""
+  return mime:sub(1, 5) == "text/" or TEXT_MIME_EXTRAS[mime] == true
+end
+
+---@param node table
+---@return string
+local function describe_node(node)
+  local lines = {
+    "type:        " .. (node.mime_essence or "unknown"),
+    "size:        " .. (node.human_size or "?"),
+    "permissions: " .. xplr.util.permissions_rwx(node.permissions),
+  }
+  if node.is_symlink and node.symlink then
+    table.insert(lines, "link to:     " .. (node.symlink.absolute_path or "?"))
+  end
+  return table.concat(lines, "\n")
+end
+
+---Build the preview text for a node.
+---@param node table
+---@param max_lines integer
+---@return string
+local function build_preview(node, max_lines)
+  local path = xplr.util.shell_escape(node.absolute_path)
+  if node.is_dir then
+    return capture("ls -A1p --group-directories-first --color=always -- " .. path .. " | head -n " .. max_lines)
+  end
+  if node.is_file and is_text_node(node) then
+    local name = xplr.util.shell_escape(node.relative_path)
+    local viewer = "bat --color=always --style=plain --paging=never --file-name " .. name .. " -"
+    return capture("head -n " .. max_lines .. " -- " .. path .. " | " .. viewer)
+  end
+  return describe_node(node)
+end
+
+---Dynamic panel: preview of the focused node (cached per path and height).
+local function render_preview(ctx)
+  local node = ctx.app.focused_node
+  if not node then
+    return { CustomParagraph = { ui = { title = { format = " preview ", style = theme.title_style } }, body = "" } }
+  end
+
+  local max_lines = math.min(math.max(ctx.layout_size.height - 2, 1), PREVIEW_MAX_LINES)
+  local key = node.absolute_path .. "#" .. max_lines .. "#" .. tostring(node.last_modified)
+  if preview_cache.key ~= key then
+    local ok, body = pcall(build_preview, node, max_lines)
+    preview_cache.key = key
+    preview_cache.body = ok and body or ("preview failed: " .. tostring(body))
+  end
+
+  return {
+    CustomParagraph = {
+      ui = { title = { format = " " .. node.relative_path .. " ", style = theme.title_style } },
+      body = preview_cache.body,
+    },
+  }
+end
+
+---Current git branch of a directory, cached for a few seconds.
+---@param pwd string
+---@return string
+local function git_branch(pwd)
+  local now = os.time()
+  if branch_cache.pwd == pwd and now - branch_cache.checked_at < GIT_BRANCH_CACHE_SECONDS then
+    return branch_cache.branch
+  end
+  local out = capture("git -C " .. xplr.util.shell_escape(pwd) .. " rev-parse --abbrev-ref HEAD")
+  branch_cache = { pwd = pwd, branch = (out:gsub("%s+$", "")), checked_at = now }
+  return branch_cache.branch
+end
+
+---Dynamic panel: git branch, selection count, focused node info and key hints.
+local function render_status(ctx)
+  local palette = theme.palette
+  local parts = {}
+  local branch = git_branch(ctx.app.pwd)
+  if branch ~= "" then
+    table.insert(parts, xplr.util.paint("\u{e0a0} " .. branch, { fg = palette.ok, add_modifiers = { "Bold" } }))
+  end
+  local selected = #ctx.app.selection
+  local selection_style = selected > 0 and { fg = palette.warn, add_modifiers = { "Bold" } } or theme.dim_style
+  table.insert(parts, xplr.util.paint(selected .. " selected", selection_style))
+
+  local node = ctx.app.focused_node
+  if node then
+    table.insert(parts, xplr.util.permissions_rwx(node.permissions) .. "  " .. (node.human_size or ""))
+  end
+  table.insert(
+    parts,
+    xplr.util.paint("? help  F find  B view  l open  H/L hist  b/' marks  t/z/n sort", theme.dim_style)
+  )
+
+  return {
+    CustomParagraph = {
+      ui = { title = { format = " status ", style = theme.title_style } },
+      body = table.concat(parts, xplr.util.paint("  \u{2502}  ", theme.dim_style)),
+    },
+  }
+end
+
+---Layout: default layout with a preview instead of the help menu and a status bar.
+local function build_layout()
+  return {
+    Horizontal = {
+      config = { constraints = { { Percentage = LIST_WIDTH_PERCENT }, { Percentage = SIDE_WIDTH_PERCENT } } },
+      splits = {
+        {
+          Vertical = {
+            config = {
+              constraints = {
+                { Length = 3 },
+                { Min = 1 },
+                { Length = 3 },
+                { Length = STATUS_PANEL_HEIGHT },
+              },
+            },
+            splits = {
+              "SortAndFilter",
+              "Table",
+              "InputAndLogs",
+              { Dynamic = "custom.ux.render_status" },
+            },
+          },
+        },
+        {
+          Vertical = {
+            config = { constraints = { { Percentage = SELECTION_HEIGHT_PERCENT }, { Percentage = 100 - SELECTION_HEIGHT_PERCENT } } },
+            splits = {
+              "Selection",
+              { Dynamic = "custom.ux.render_preview" },
+            },
+          },
+        },
+      },
+    },
+  }
+end
+
+---fzf file jump: lists files (git-tracked inside a repo) and focuses the pick.
+local FZF_JUMP_SCRIPT = [===[
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  FILES=$(git ls-files --cached --others --exclude-standard)
+else
+  FILES=$(find . -maxdepth 6 -type f -not -path '*/.git/*' | sed 's|^\./||')
+fi
+PTH=$(printf '%s\n' "$FILES" | fzf --height=100% --reverse --prompt='find> ' \
+  --preview 'bat --color=always --style=plain --line-range=:100 {}')
+if [ -n "$PTH" ]; then
+  "$XPLR" -m 'FocusPath: %q' "$PTH"
+fi
+]===]
+
+---View the focused file in a pager with bat (directories are listed instead).
+local VIEW_FOCUS_SCRIPT = [===[
+if [ -f "$XPLR_FOCUS_PATH" ]; then
+  bat --paging=always --style=numbers,changes -- "$XPLR_FOCUS_PATH"
+else
+  ls -lAh --group-directories-first --color=always -- "$XPLR_FOCUS_PATH" | less -R
+fi
+]===]
+
+local help_layout_active = false
+
+---Toggle the right column between the preview and the original help layout.
+local function toggle_help_layout()
+  help_layout_active = not help_layout_active
+  if help_layout_active then
+    return { { SwitchLayoutCustom = "ux_help" } }
+  end
+  return { { SwitchLayoutBuiltin = "default" } }
+end
+
+---ranger-like "l": enter a directory, open anything else in vim.
+---@param app table  CallLua passes the app state itself (not wrapped in ctx.app)
+---@return table
+local function open_or_enter(app)
+  local node = app.focused_node
+  if not node then
+    return {}
+  end
+  local points_to_dir = node.is_dir or (node.symlink ~= nil and node.symlink.is_dir)
+  if points_to_dir or node.is_broken then
+    return { "Enter" }
+  end
+  return { { BashExec0 = 'vim -- "$XPLR_FOCUS_PATH"' }, "ExplorePwdAsync" }
+end
+
+local function setup()
+  xplr.fn.custom.ux = {
+    render_preview = render_preview,
+    render_status = render_status,
+    toggle_help_layout = toggle_help_layout,
+    open_or_enter = open_or_enter,
+  }
+
+  theme.setup()
+  keys.setup()
+  ops.setup()
+
+  -- Keep the original layout (with help menu) for the "P" toggle.
+  xplr.config.layouts.custom.ux_help = xplr.config.layouts.builtin.default
+  xplr.config.layouts.builtin.default = build_layout()
+
+  local on_key = xplr.config.modes.builtin.default.key_bindings.on_key
+  on_key["F"] = {
+    help = "fuzzy find file (fzf)",
+    messages = { { BashExec0 = FZF_JUMP_SCRIPT } },
+  }
+  on_key["B"] = {
+    help = "view file in pager (bat)",
+    messages = { { BashExec0 = VIEW_FOCUS_SCRIPT } },
+  }
+  local open_binding = {
+    help = "enter directory / open file in vim",
+    messages = { { CallLua = "custom.ux.open_or_enter" } },
+  }
+  on_key["l"] = open_binding
+  on_key["right"] = open_binding
+  on_key["P"] = {
+    help = "toggle preview / help panel",
+    messages = { { CallLuaSilently = "custom.ux.toggle_help_layout" } },
+  }
+end
+
+return { setup = setup }
