@@ -10,6 +10,7 @@ local xplr = xplr
 local theme = require("ux.theme")
 local keys = require("ux.keys")
 local ops = require("ux.ops")
+local tabs = require("ux.tabs")
 
 local PREVIEW_MAX_LINES = 200
 local GIT_BRANCH_CACHE_SECONDS = 5
@@ -125,6 +126,10 @@ end
 local function render_status(ctx)
   local palette = theme.palette
   local parts = {}
+  local tab_list = tabs.status_text(ctx.app, { fg = palette.accent, add_modifiers = { "Bold" } }, theme.dim_style)
+  if tab_list then
+    table.insert(parts, tab_list)
+  end
   local branch = git_branch(ctx.app.pwd)
   if branch ~= "" then
     table.insert(parts, xplr.util.paint("\u{e0a0} " .. branch, { fg = palette.ok, add_modifiers = { "Bold" } }))
@@ -139,7 +144,7 @@ local function render_status(ctx)
   end
   table.insert(
     parts,
-    xplr.util.paint("? help  F find  B view  l open  H/L hist  b/' marks  t/z/n sort", theme.dim_style)
+    xplr.util.paint("? help  F find  B view  l open  T/X/Tab tabs  H/L hist  b/' marks  t/z/n sort", theme.dim_style)
   )
 
   return {
@@ -248,6 +253,7 @@ local function setup()
   theme.setup()
   keys.setup()
   ops.setup()
+  tabs.setup()
 
   -- Keep the original layout (with help menu) for the "P" toggle.
   xplr.config.layouts.custom.ux_help = xplr.config.layouts.builtin.default
